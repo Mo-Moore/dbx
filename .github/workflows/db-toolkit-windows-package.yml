@@ -2,6 +2,14 @@ name: DB Toolkit Windows Package
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - chore/db-toolkit-windows-package
+    paths:
+      - "plugins/examples/db-toolkit/**"
+      - "plugins/sdk/packager/**"
+      - "plugins/sdk/rust/dbx-plugin-sdk/**"
+      - ".github/workflows/db-toolkit-windows-package.yml"
 
 permissions:
   contents: read
