@@ -1,0 +1,10 @@
+{
+  "typeScala": {
+    "MYSQL_TYPE_SCALA": "int,decimal,char,nchar,varchar,nvarchar,binary,varbinary,timestamp,bit,datetime",
+    "POSTGRESQL_TYPE_SCALA": "bit,bit varying,varbit,character,char,bpchar,character varying,varchar,interval,numeric,decimal,timestamp",
+    "ORACLE_TYPE_SCALA": "decimal,numeric,dec,number,char,varchar,varchar2,nvarchar,nvarchar2,float,nchar,timestamp,raw",
+    "DB2_TYPE_SCALA": "decimal,numeric,character,number,char,varchar,graphic,vargraph,vargraphic,binary,varbinary",
+    "SQLSERVER_TYPE_SCALA": "decimal,numeric,char,nchar,varchar,nvarchar,datetime2,binary,varbinary",
+    "ARGODB_TYPE_SCALA": "decimal,varchar,char"
+  }
+}

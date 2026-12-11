@@ -1,0 +1,71 @@
+{
+  "$schema": "../../manifest.schema.json",
+  "manifest_version": 1,
+  "id": "dbx.example.db-toolkit",
+  "name": "DB Toolkit",
+  "icon": "assets/plugin.svg",
+  "version": "1.0.9",
+  "publisher": "dbx",
+  "description": "Database derivative tools: object lineage and cross-database DDL structure conversion via Desktop Streamable HTTP MCP.",
+  "source": "https://github.com/t8y2/dbx",
+  "homepage": "https://github.com/t8y2/dbx/tree/main/plugins/examples/db-toolkit",
+  "engines": {
+    "dbx": ">=0.5.68",
+    "host_api": "^1.0"
+  },
+  "permissions": ["host.workbench", "host.storage"],
+  "entrypoints": {
+    "backend": {
+      "executable": "bin/dbx-example-db-toolkit"
+    },
+    "ui": {
+      "root": "ui",
+      "entry": "ui/index.html"
+    }
+  },
+  "contributions": [
+    {
+      "type": "workbench",
+      "id": "dbx.example.db-toolkit.main",
+      "label": "DB Toolkit",
+      "icon": "assets/plugin.svg",
+      "description": "Configure MCP, then use lineage and DDL conversion tools."
+    },
+    {
+      "type": "command",
+      "id": "dbx.example.db-toolkit.open",
+      "label": "Open DB Toolkit",
+      "action": {
+        "type": "open-workbench",
+        "workbench": "dbx.example.db-toolkit.main"
+      }
+    },
+    {
+      "type": "menus",
+      "id": "dbx.example.db-toolkit.menus",
+      "items": [
+        {
+          "location": "commandPalette",
+          "command": "dbx.example.db-toolkit.open",
+          "group": "navigation",
+          "order": 100
+        }
+      ]
+    }
+  ],
+  "localizations": {
+    "zh-CN": {
+      "name": "数据库工具箱",
+      "description": "数据库衍生工具集合（对象血缘、跨库 DDL 结构转换），通过 Desktop Streamable HTTP MCP 访问连接。",
+      "contributions": {
+        "dbx.example.db-toolkit.main": {
+          "label": "数据库工具箱",
+          "description": "配置 MCP 后使用血缘与 DDL 转换等工具。"
+        },
+        "dbx.example.db-toolkit.open": {
+          "label": "打开数据库工具箱"
+        }
+      }
+    }
+  }
+}

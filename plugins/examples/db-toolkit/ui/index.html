@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>数据库工具箱</title>
+    <link rel="stylesheet" href="css/shell.css" />
+    <link rel="stylesheet" href="css/lineage.css" />
+    <link rel="stylesheet" href="tools/ddl-convert/ddl-convert.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="app-header">
+        <div class="brand">
+          <svg class="brand-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-hidden="true" focusable="false">
+            <defs>
+              <linearGradient id="brand-bg" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#0d9488" />
+                <stop offset="1" stop-color="#2563eb" />
+              </linearGradient>
+            </defs>
+            <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#brand-bg)" />
+            <circle cx="18" cy="32" r="5" fill="white" opacity=".95" />
+            <circle cx="32" cy="18" r="5" fill="white" opacity=".95" />
+            <circle cx="32" cy="46" r="5" fill="white" opacity=".95" />
+            <circle cx="46" cy="32" r="5" fill="white" opacity=".95" />
+            <path d="M22.5 29.5 L28 21.5 M22.5 34.5 L28 42.5 M36 21.5 L41.5 29.5 M36 42.5 L41.5 34.5" stroke="white" stroke-width="2.2" stroke-linecap="round" opacity=".9" />
+          </svg>
+          <h1 class="brand-title" data-i18n="appTitle">数据库工具箱</h1>
+        </div>
+        <nav class="nav-tabs" role="tablist" aria-label="DB Toolkit">
+          <button
+            id="tab-ddl-convert"
+            class="nav-tab"
+            type="button"
+            role="tab"
+            data-tool="ddlConvert"
+            aria-selected="true"
+            aria-controls="tool-root"
+            data-i18n="tabDdlConvert"
+          >
+            DDL 转换
+          </button>
+          <button
+            id="tab-lineage"
+            class="nav-tab"
+            type="button"
+            role="tab"
+            data-tool="lineage"
+            aria-selected="false"
+            aria-controls="tool-root"
+            data-i18n="tabLineage"
+          >
+            血缘
+          </button>
+        </nav>
+        <div class="header-actions">
+          <button
+            id="open-settings"
+            class="icon-btn"
+            type="button"
+            data-i18n-aria="settings"
+            data-i18n-title="settings"
+            aria-label="设置"
+            title="设置"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" />
+              <path d="M19.4 13a7.8 7.8 0 0 0 .05-2l2.05-1.6-2-3.46-2.45 1a7.9 7.9 0 0 0-1.73-1L15 2h-6l-.32 2.94a7.9 7.9 0 0 0-1.73 1l-2.45-1-2 3.46L4.55 11a7.8 7.8 0 0 0 0 2l-2.05 1.6 2 3.46 2.45-1a7.9 7.9 0 0 0 1.73 1L9 22h6l.32-2.94a7.9 7.9 0 0 0 1.73-1l2.45 1 2-3.46L19.4 13Z" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <p id="app-status" class="app-status">正在等待宿主…</p>
+      <div id="tool-root" class="tool-root" role="tabpanel" aria-labelledby="tab-ddl-convert"></div>
+    </div>
+
+    <div id="mcp-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="mcp-modal-title">
+      <div class="modal">
+        <div class="modal-header">
+          <h2 id="mcp-modal-title" data-i18n="mcpSection">MCP 配置</h2>
+          <button id="close-mcp" class="icon-btn" type="button" data-i18n-aria="close" data-i18n-title="close" aria-label="关闭" title="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+        <div class="row">
+          <div class="field" style="flex: 2">
+            <label for="mcp-url" data-i18n="mcpUrl">服务地址</label>
+            <input id="mcp-url" value="http://127.0.0.1:5225/mcp" spellcheck="false" />
+          </div>
+        </div>
+        <div class="row" style="margin-top: 10px">
+          <div class="field" style="flex: 2">
+            <label for="mcp-token" data-i18n="mcpToken">Bearer Token</label>
+            <input id="mcp-token" type="password" autocomplete="off" data-i18n-placeholder="mcpTokenPlaceholder" placeholder="从 设置 → MCP → HTTP 服务 复制" />
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="test-mcp" class="secondary" type="button" data-i18n="test">测试</button>
+          <button id="save-mcp" type="button" data-i18n="save">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>
