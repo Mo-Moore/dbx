@@ -36,14 +36,14 @@ Output:
 
 ```text
 plugins/examples/db-toolkit/dist/
-  dbx.example.db-toolkit-1.0.9-<target>.dbxp
-  dbx.example.db-toolkit-1.0.9-<target>.artifact.json
+  dbx.example.db-toolkit-1.0.10-<target>.dbxp
+  dbx.example.db-toolkit-1.0.10-<target>.artifact.json
 ```
 
 In DBX **Plugin Center**:
 
 1. Turn on **允许安装未签名开发包** / **Allow unsigned development packages** (manual `.dbxp` only; marketplace stays signed).
-2. Install `dist/dbx.example.db-toolkit-1.0.9-<target>.dbxp`.
+2. Install `dist/dbx.example.db-toolkit-1.0.10-<target>.dbxp`.
 
 Without that switch you get: `Plugin package must have a trusted Ed25519 signature`.
 

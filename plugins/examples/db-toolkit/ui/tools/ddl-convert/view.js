@@ -20,13 +20,59 @@ function fillDatalist(datalist, items) {
 
 function guessDialectFromConnection(conn) {
   const raw = String(conn?.dbType || conn?.type || conn?.dialect || "").toLowerCase();
-  if (raw.includes("mysql") || raw.includes("mariadb") || raw.includes("tidb")) return "MYSQL";
+  if (!raw) return "";
+
+  // More specific tokens first to avoid misclassification.
+  if (raw.includes("oceanbase-mysql") || raw.includes("oceanbase_mysql")) return "MYSQL";
+  if (
+    raw.includes("mysql") ||
+    raw.includes("mariadb") ||
+    raw.includes("tidb") ||
+    raw.includes("goldendb") ||
+    raw.includes("doris") ||
+    raw.includes("starrocks") ||
+    raw.includes("databend")
+  ) {
+    return "MYSQL";
+  }
   if (raw.includes("dameng") || raw === "dm") return "DM";
-  if (raw.includes("oracle") || raw.includes("oceanbase")) return "ORACLE";
-  if (raw.includes("postgres") || raw.includes("kingbase") || raw.includes("gauss")) return "POSTGRESQL";
+  if (
+    raw.includes("oracle") ||
+    raw.includes("oceanbase") ||
+    raw.includes("yashandb") ||
+    raw.includes("oscar") ||
+    raw.includes("sundb")
+  ) {
+    return "ORACLE";
+  }
+  if (
+    raw.includes("postgres") ||
+    raw.includes("kingbase") ||
+    raw.includes("gauss") ||
+    raw.includes("opengauss") ||
+    raw.includes("highgo") ||
+    raw.includes("uxdb") ||
+    raw.includes("vastbase") ||
+    raw.includes("redshift") ||
+    raw.includes("greenplum") ||
+    raw.includes("xugu") ||
+    raw.includes("gbase8c")
+  ) {
+    return "POSTGRESQL";
+  }
   if (raw.includes("sqlserver") || raw.includes("mssql")) return "SQLSERVER";
-  if (raw.includes("db2")) return "DB2";
-  if (raw.includes("argo") || raw.includes("hive")) return "ARGODB";
+  if (raw.includes("db2") || raw.includes("gbase8s") || raw.includes("informix")) return "DB2";
+  if (
+    raw.includes("argo") ||
+    raw.includes("hive") ||
+    raw.includes("kyuubi") ||
+    raw.includes("impala") ||
+    raw.includes("spark") ||
+    raw.includes("transwarp") ||
+    raw.includes("kylin")
+  ) {
+    return "ARGODB";
+  }
   return "";
 }
 
@@ -422,6 +468,8 @@ export function createDdlConvertView(root, ctx) {
     const guessed = guessDialectFromConnection(conn);
     if (guessed && dialects.some((d) => d.id === guessed)) {
       els.targetDialect.value = guessed;
+    } else {
+      els.targetDialect.value = "";
     }
     const dialect = els.targetDialect.value || guessed || "";
     const dbHint = String(conn.database || "").trim();
@@ -429,7 +477,11 @@ export function createDdlConvertView(root, ctx) {
       els.targetSchema.value = dbHint;
     }
 
-    setStatus(copy.ddlMatchingTarget || copy.ddlReady);
+    if (!dialect) {
+      setStatus(copy.ddlDialectUnrecognized || copy.ddlSelectDialect, "warn");
+    } else {
+      setStatus(copy.ddlMatchingTarget || copy.ddlReady);
+    }
     try {
       if (!dbHint) {
         const schemaResult = await invoke("mcp/listSchemas", {
@@ -779,12 +831,18 @@ export function createDdlConvertView(root, ctx) {
   }
 
   els.connection.addEventListener("change", async () => {
+    const copy = getCopy();
     const conn = connections.find((item) => item.id === els.connection.value);
     const guessed = guessDialectFromConnection(conn);
     if (guessed && dialects.some((d) => d.id === guessed)) {
       els.sourceDialect.value = guessed;
+    } else {
+      els.sourceDialect.value = "";
+      if (els.connection.value) {
+        setStatus(copy.ddlDialectUnrecognized || copy.ddlSelectDialect, "warn");
+      }
     }
-    els.database.setOptions([], getCopy().selectDatabase);
+    els.database.setOptions([], copy.selectDatabase);
     els.schema.value = "";
     fillDatalist(els.schemaList, []);
     renderTableListEmpty();

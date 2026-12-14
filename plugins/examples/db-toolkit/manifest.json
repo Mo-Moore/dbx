@@ -4,7 +4,7 @@
   "id": "dbx.example.db-toolkit",
   "name": "DB Toolkit",
   "icon": "assets/plugin.svg",
-  "version": "1.0.9",
+  "version": "1.0.10",
   "publisher": "dbx",
   "description": "Database derivative tools: object lineage and cross-database DDL structure conversion via Desktop Streamable HTTP MCP.",
   "source": "https://github.com/t8y2/dbx",
