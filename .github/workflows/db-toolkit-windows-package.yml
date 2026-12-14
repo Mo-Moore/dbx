@@ -1,4 +1,4 @@
-name: DB Toolkit Windows Package
+name: DB Toolkit Package
 
 on:
   workflow_dispatch:
@@ -16,7 +16,15 @@ permissions:
 
 jobs:
   package:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: db-toolkit-windows-x64
+          - os: ubuntu-latest
+            artifact: db-toolkit-linux-x64
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - name: Checkout
@@ -34,7 +42,7 @@ jobs:
           rustc -V
           cargo -V
 
-      - name: Build unsigned windows package
+      - name: Build unsigned package
         working-directory: plugins/examples/db-toolkit
         shell: bash
         run: node package.mjs
@@ -42,7 +50,7 @@ jobs:
       - name: Upload .dbxp
         uses: actions/upload-artifact@v4
         with:
-          name: db-toolkit-windows-x64
+          name: ${{ matrix.artifact }}
           path: plugins/examples/db-toolkit/dist/*.dbxp
           if-no-files-found: error
           retention-days: 7
