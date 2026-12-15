@@ -171,15 +171,11 @@ export function createDdlConvertView(root, ctx) {
               <label for="ddl-target-schema" data-i18n="ddlTargetSchema">目标 Schema（可选）</label>
               <input id="ddl-target-schema" spellcheck="false" data-i18n-placeholder="ddlTargetSchemaPlaceholder" />
             </div>
-            <div class="field ddl-field-spacer" aria-hidden="true"></div>
             <div class="field">
-              <label for="ddl-length-policy" data-i18n="ddlLengthPolicy">长度策略</label>
-              <div id="ddl-length-policy-mount"></div>
-            </div>
-            <div class="field">
-              <label for="ddl-charset" data-i18n="ddlCharset">目标字符集（字节系数）</label>
+              <label for="ddl-charset" data-i18n="ddlCharset">目标字符集（系数模板用）</label>
               <div id="ddl-charset-mount"></div>
             </div>
+            <div class="field ddl-field-spacer" aria-hidden="true"></div>
           </div>
           <div class="ddl-checks">
             <label class="ddl-check">
@@ -253,7 +249,6 @@ export function createDdlConvertView(root, ctx) {
     id: "ddl-target-connection",
   });
   const targetDialect = createSearchableSelect(root.querySelector("#ddl-target-dialect-mount"), { id: "ddl-target-dialect" });
-  const lengthPolicy = createSearchableSelect(root.querySelector("#ddl-length-policy-mount"), { id: "ddl-length-policy" });
   const charset = createSearchableSelect(root.querySelector("#ddl-charset-mount"), { id: "ddl-charset" });
 
   const els = {
@@ -271,7 +266,6 @@ export function createDdlConvertView(root, ctx) {
     targetConnection,
     targetDialect,
     targetSchema: root.querySelector("#ddl-target-schema"),
-    lengthPolicy,
     charset,
     includeComments: root.querySelector("#ddl-include-comments"),
     quoteIds: root.querySelector("#ddl-quote-ids"),
@@ -390,18 +384,6 @@ export function createDdlConvertView(root, ctx) {
   function syncStaticSelects() {
     const copy = getCopy();
     fillSearchableSelect(
-      els.lengthPolicy,
-      [
-        { value: "char", label: copy.ddlLengthChar },
-        { value: "byte-coefficient", label: copy.ddlLengthByte },
-      ],
-      (item) => item.value,
-      (item) => item.label,
-      copy.ddlLengthPolicy,
-    );
-    if (!els.lengthPolicy.value) els.lengthPolicy.value = "char";
-
-    fillSearchableSelect(
       els.charset,
       [
         { value: "utf8", label: "utf8" },
@@ -448,14 +430,8 @@ export function createDdlConvertView(root, ctx) {
     setStatus(copy.ddlLoadedConnections(connections.length));
   }
 
-  function applyCharsetAndPolicy(charsetValue, lengthPolicyValue) {
-    const charsetNext = charsetValue === "gbk" ? "gbk" : "utf8";
-    els.charset.value = charsetNext;
-    const policy =
-      lengthPolicyValue || (charsetNext === "gbk" ? "byte-coefficient" : "char");
-    if (policy === "byte-coefficient" || policy === "char") {
-      els.lengthPolicy.value = policy;
-    }
+  function applyCharset(charsetValue) {
+    els.charset.value = charsetValue === "gbk" ? "gbk" : "utf8";
   }
 
   async function matchTargetFromConnection() {
@@ -501,12 +477,12 @@ export function createDdlConvertView(root, ctx) {
         dialect,
         dbType: conn.dbType || conn.type || "",
       });
-      applyCharsetAndPolicy(detected?.charset, detected?.lengthPolicy);
+      applyCharset(detected?.charset);
       setStatus(copy.ddlTargetMatched || copy.ddlReady);
     } catch (error) {
       const fallbackCharset =
         dialect === "ORACLE" || dialect === "DM" ? "gbk" : "utf8";
-      applyCharsetAndPolicy(fallbackCharset, null);
+      applyCharset(fallbackCharset);
       setStatus(error.message || String(error), "warn");
     }
   }
@@ -604,6 +580,21 @@ export function createDdlConvertView(root, ctx) {
     els.convert.disabled = true;
     setStatus(copy.ddlConverting);
     try {
+      let sourceCharset = els.charset.value || "utf8";
+      try {
+        const sourceConn = connections.find((item) => item.id === els.connection.value);
+        const detectedSource = await invoke("mcp/detectCharset", {
+          connectionId: els.connection.value,
+          database: els.database.value || null,
+          dialect: els.sourceDialect.value,
+          dbType: sourceConn?.dbType || sourceConn?.type || "",
+        });
+        if (detectedSource?.charset === "gbk" || detectedSource?.charset === "utf8") {
+          sourceCharset = detectedSource.charset;
+        }
+      } catch {
+        // Fall back to target charset when source detection fails.
+      }
       const result = await invoke(
         "ddl/convert",
         {
@@ -614,8 +605,9 @@ export function createDdlConvertView(root, ctx) {
           sourceDialect: els.sourceDialect.value,
           targetDialect: els.targetDialect.value,
           targetSchema: els.targetSchema.value || null,
-          lengthPolicy: els.lengthPolicy.value,
+          lengthPolicy: "char",
           targetCharset: els.charset.value,
+          sourceCharset,
           includeComments: els.includeComments.checked,
           quoteIdentifiers: els.quoteIds.checked,
         },

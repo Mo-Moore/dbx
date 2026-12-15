@@ -1,5 +1,6 @@
 use crate::ddl::dialect::Dialect;
 use crate::ddl::ir::{ColumnIR, TableIR};
+use crate::ddl::rules::meaningful_comment;
 use crate::mcp_client::McpClient;
 
 pub fn inspect_tables(
@@ -56,10 +57,12 @@ pub fn inspect_table(
 
     let table_comment = if let Some(sql) = comment_sql {
         let (headers, rows) = client.execute_query(connection_id, database, &sql, 10)?;
-        collect_named_column(&headers, &rows, &["table_comment", "TABLE_COMMENT", "comments", "COMMENTS"])
-            .into_iter()
-            .next()
-            .filter(|s| !s.trim().is_empty())
+        meaningful_comment(
+            collect_named_column(&headers, &rows, &["table_comment", "TABLE_COMMENT", "comments", "COMMENTS"])
+                .into_iter()
+                .next()
+                .as_deref(),
+        )
     } else {
         None
     };
@@ -113,12 +116,14 @@ pub fn inspect_table(
             &["column_default", "COLUMN_DEFAULT", "data_default", "DATA_DEFAULT", "default"],
         )
         .filter(|v| !v.trim().is_empty() && !v.eq_ignore_ascii_case("null"));
-        let comment = cell(
-            &col_headers,
-            row,
-            &["column_comment", "COLUMN_COMMENT", "comments", "COMMENTS", "remark"],
-        )
-        .filter(|v| !v.trim().is_empty());
+        let comment = meaningful_comment(
+            cell(
+                &col_headers,
+                row,
+                &["column_comment", "COLUMN_COMMENT", "comments", "COMMENTS", "remark"],
+            )
+            .as_deref(),
+        );
 
         let primary_key = pk_names.iter().any(|pk| pk.eq_ignore_ascii_case(&name));
         columns.push(ColumnIR {

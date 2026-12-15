@@ -51,11 +51,16 @@ pub struct ConvertWarning {
 pub struct ConvertOptions {
     pub source_dialect: Dialect,
     pub target_dialect: Dialect,
+    /// Kept for API compatibility; conversion always uses the CHAR main path.
+    /// Template markers (`编码系数` / `系数转换`) drive optional scaling.
     #[serde(default)]
     pub length_policy: LengthPolicy,
-    /// Used when `length_policy = byte-coefficient` (e.g. `utf8`, `gbk`).
+    /// Target charset for DataAssets `编码系数` templates (e.g. `utf8`, `gbk`).
     #[serde(default = "default_charset")]
     pub target_charset: String,
+    /// Source charset for DataAssets `系数转换` templates; defaults to target when omitted.
+    #[serde(default = "default_charset")]
+    pub source_charset: String,
     #[serde(default = "default_true")]
     pub include_comments: bool,
     #[serde(default = "default_true")]
@@ -79,6 +84,7 @@ impl Default for ConvertOptions {
             target_dialect: Dialect::Oracle,
             length_policy: LengthPolicy::Char,
             target_charset: default_charset(),
+            source_charset: default_charset(),
             include_comments: true,
             quote_identifiers: true,
             target_schema: None,

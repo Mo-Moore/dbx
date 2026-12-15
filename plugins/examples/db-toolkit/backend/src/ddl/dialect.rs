@@ -108,18 +108,18 @@ impl Dialect {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum LengthPolicy {
-    /// Oracle-family: pin `(n CHAR)` (DBX-style default).
+    /// CHAR main path: character length 1:1 with Oracle-family `(n CHAR)`.
+    /// Template markers still overlay DataAssets coefficient scaling.
     Char,
-    /// DataAssets byte-coefficient expansion (GBK×2 / UTF8×3).
+    /// Deprecated alias accepted for API compatibility; treated as [`LengthPolicy::Char`].
     ByteCoefficient,
 }
 
 impl LengthPolicy {
     pub fn parse(raw: &str) -> Self {
-        match raw.trim().to_ascii_lowercase().as_str() {
-            "byte-coefficient" | "byte" | "coefficient" => Self::ByteCoefficient,
-            _ => Self::Char,
-        }
+        // byte-coefficient is no longer a separate user strategy; keep parsing for old clients.
+        let _ = raw;
+        Self::Char
     }
 }
 

@@ -1,5 +1,7 @@
 use crate::ddl::ir::{ConvertOptions, TargetTableSpec};
 
+use crate::ddl::rules::meaningful_comment;
+
 use super::{column_line, escape_literal, primary_key_clause, qualify_table};
 
 pub fn emit(table: &TargetTableSpec, options: &ConvertOptions) -> Vec<String> {
@@ -19,19 +21,19 @@ pub fn emit(table: &TargetTableSpec, options: &ConvertOptions) -> Vec<String> {
     let mut statements = vec![format!("CREATE TABLE {qualified} (\n{}\n);", lines.join(",\n"))];
 
     if options.include_comments {
-        if let Some(comment) = table.comment.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
+        if let Some(comment) = meaningful_comment(table.comment.as_deref()) {
             statements.push(format!(
                 "EXEC sp_addextendedproperty @name=N'MS_Description', @value=N'{}', @level0type=N'SCHEMA', @level0name=N'{}', @level1type=N'TABLE', @level1name=N'{}';",
-                escape_literal(comment),
+                escape_literal(&comment),
                 table.schema.as_deref().unwrap_or("dbo"),
                 table.name
             ));
         }
         for column in &table.columns {
-            if let Some(comment) = column.comment.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
+            if let Some(comment) = meaningful_comment(column.comment.as_deref()) {
                 statements.push(format!(
                     "EXEC sp_addextendedproperty @name=N'MS_Description', @value=N'{}', @level0type=N'SCHEMA', @level0name=N'{}', @level1type=N'TABLE', @level1name=N'{}', @level2type=N'COLUMN', @level2name=N'{}';",
-                    escape_literal(comment),
+                    escape_literal(&comment),
                     table.schema.as_deref().unwrap_or("dbo"),
                     table.name,
                     column.name

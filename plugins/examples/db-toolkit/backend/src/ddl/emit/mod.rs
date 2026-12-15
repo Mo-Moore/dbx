@@ -1,5 +1,6 @@
 use crate::ddl::dialect::Dialect;
 use crate::ddl::ir::{ConvertOptions, TargetColumnSpec, TargetTableSpec};
+use crate::ddl::rules::meaningful_comment;
 
 mod argodb;
 mod db2;
@@ -79,8 +80,8 @@ pub(crate) fn column_line(
         line.push_str(" NOT NULL");
     }
     if inline_comment {
-        if let Some(comment) = column.comment.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
-            line.push_str(&format!(" COMMENT '{}'", escape_literal(comment)));
+        if let Some(comment) = meaningful_comment(column.comment.as_deref()) {
+            line.push_str(&format!(" COMMENT '{}'", escape_literal(&comment)));
         }
     }
     line

@@ -1,5 +1,7 @@
 use crate::ddl::ir::{ConvertOptions, TargetTableSpec};
 
+use crate::ddl::rules::meaningful_comment;
+
 use super::{column_line, escape_literal, primary_key_clause, qualify_table};
 
 pub fn emit(table: &TargetTableSpec, options: &ConvertOptions) -> Vec<String> {
@@ -18,8 +20,8 @@ pub fn emit(table: &TargetTableSpec, options: &ConvertOptions) -> Vec<String> {
 
     let mut ddl = format!("CREATE TABLE IF NOT EXISTS {qualified} (\n{}\n)", lines.join(",\n"));
     if options.include_comments {
-        if let Some(comment) = table.comment.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
-            ddl.push_str(&format!(" COMMENT='{}'", escape_literal(comment)));
+        if let Some(comment) = meaningful_comment(table.comment.as_deref()) {
+            ddl.push_str(&format!(" COMMENT='{}'", escape_literal(&comment)));
         }
     }
     ddl.push(';');

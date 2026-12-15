@@ -5,7 +5,7 @@ A **database derivative toolkit** for DBX Desktop: object lineage and cross-data
 The sandboxed UI talks to a Rust sidecar. The sidecar is an MCP client against Desktop **Streamable HTTP MCP** (`http://127.0.0.1:5225/mcp` by default), then runs SQL through `dbx_execute_query`.
 
 - **Lineage**: Rust port of arisk’s `buildFullLineageGraph` (BFS + `reads` / `writes` / `view_depends`), using `ALL_DEPENDENCIES`.
-- **DDL Convert**: DataAssets `TypeMapping` / `TypeProperties` rules (all dialect pairs), with DBX-style `CREATE TABLE` (NOT NULL / PK / comments) and optional DataAssets byte-coefficient length policy. Preview / export / one-click execute on the target connection (no indexes/FKs). Batch statement failures from MCP are surfaced in the confirm dialog (not reported as success).
+- **DDL Convert**: DataAssets `TypeMapping` / `TypeProperties` rules (all dialect pairs), with DBX-style `CREATE TABLE` (NOT NULL / PK / comments). Length uses a CHAR main path (`(n CHAR)` on Oracle/Dameng); DataAssets `编码系数` / `系数转换` templates still scale when marked. Preview / export / one-click execute on the target connection (no indexes/FKs). Batch statement failures from MCP are surfaced in the confirm dialog (not reported as success).
 
 ## Prerequisites
 
@@ -70,7 +70,7 @@ node plugins/examples/db-toolkit/smoke.mjs
 
 1. Open the **DDL Convert** / **DDL 转换** tab.
 2. Pick source connection, source dialect, database, schema → **Refresh tables** → select tables.
-3. Pick target dialect (Dameng uses Oracle mapping + `(n CHAR)` emit). Optional: target schema, length policy (`CHAR` default vs DataAssets byte coefficient), comments / quoting.
+3. Pick target dialect (Dameng uses Oracle mapping + `(n CHAR)` emit). Optional: target schema, target charset (for coefficient templates), comments / quoting.
 4. Click **Convert** → preview SQL, review warnings, **Copy** / **Export .sql**, or **Execute** on the target connection (confirm dialog; failures stay open with an execution log).
 
 Supported mapping pairs (from embedded `assets/ddl/TypeMapping.json`): MySQL / Oracle / PostgreSQL / SQL Server / DB2 / ArgoDB (all directions). Dameng is a target emit variant of Oracle.

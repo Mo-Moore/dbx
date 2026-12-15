@@ -6,7 +6,8 @@ use super::ir::{
 };
 use super::mapping::{lookup_mapped_type, type_needs_length_params};
 use super::rules::{
-    append_length_params, is_portable_default, is_special_template, resolve_special_template, strip_type_params,
+    append_length_params, is_special_template, meaningful_comment, resolve_special_template, rewrite_portable_default,
+    strip_type_params,
 };
 
 pub fn convert_tables(tables: &[TableIR], options: &ConvertOptions) -> ConvertResult {
@@ -19,6 +20,7 @@ pub fn convert_tables(tables: &[TableIR], options: &ConvertOptions) -> ConvertRe
         target_dialect: options.source_dialect,
         length_policy: options.length_policy,
         target_charset: options.target_charset.clone(),
+        source_charset: options.source_charset.clone(),
         include_comments: options.include_comments,
         quote_identifiers: options.quote_identifiers,
         target_schema: None,
@@ -68,7 +70,7 @@ fn source_table_spec(table: &TableIR, options: &ConvertOptions) -> TargetTableSp
         name: table.name.clone(),
         schema: table.schema.clone().filter(|s| !s.trim().is_empty()),
         comment: if options.include_comments {
-            table.comment.clone()
+            meaningful_comment(table.comment.as_deref())
         } else {
             None
         },
@@ -81,7 +83,7 @@ fn source_table_spec(table: &TableIR, options: &ConvertOptions) -> TargetTableSp
                 nullable: column.nullable,
                 default_value: column.default_value.clone(),
                 comment: if options.include_comments {
-                    column.comment.clone()
+                    meaningful_comment(column.comment.as_deref())
                 } else {
                     None
                 },
@@ -107,7 +109,7 @@ pub fn convert_table(table: &TableIR, options: &ConvertOptions) -> (TargetTableS
             name: table.name.clone(),
             schema,
             comment: if options.include_comments {
-                table.comment.clone()
+                meaningful_comment(table.comment.as_deref())
             } else {
                 None
             },
@@ -133,18 +135,24 @@ fn convert_column(
             options.target_dialect,
             options.length_policy,
             &options.target_charset,
+            &options.source_charset,
             warnings,
             &table.name,
         ),
         Some(raw) => {
-            let with_params = if type_needs_length_params(options.target_dialect, raw) || needs_params_hint(raw) {
-                append_length_params(raw, column, options.target_dialect, options.length_policy)
-            } else if raw.contains('(') {
-                append_length_params(raw, column, options.target_dialect, options.length_policy)
+            if type_needs_length_params(options.target_dialect, raw) || needs_params_hint(raw) || raw.contains('(')
+            {
+                append_length_params(
+                    raw,
+                    column,
+                    options.target_dialect,
+                    options.length_policy,
+                    warnings,
+                    &table.name,
+                )
             } else {
                 raw.to_string()
-            };
-            with_params
+            }
         }
         None => {
             warnings.push(ConvertWarning {
@@ -163,16 +171,17 @@ fn convert_column(
     };
 
     let default_value = column.default_value.as_ref().and_then(|value| {
-        if is_portable_default(value) {
-            Some(value.clone())
-        } else {
-            warnings.push(ConvertWarning {
-                code: "default_dropped".into(),
-                message: format!("non-portable default dropped: {value}"),
-                table: Some(table.name.clone()),
-                column: Some(column.name.clone()),
-            });
-            None
+        match rewrite_portable_default(value) {
+            Some(rewritten) => Some(rewritten),
+            None => {
+                warnings.push(ConvertWarning {
+                    code: "default_dropped".into(),
+                    message: format!("non-portable default dropped: {value}"),
+                    table: Some(table.name.clone()),
+                    column: Some(column.name.clone()),
+                });
+                None
+            }
         }
     });
 
@@ -182,7 +191,7 @@ fn convert_column(
         nullable: column.nullable,
         default_value,
         comment: if options.include_comments {
-            column.comment.clone()
+            meaningful_comment(column.comment.as_deref())
         } else {
             None
         },
@@ -218,6 +227,20 @@ pub fn convert_type_only(
     policy: super::dialect::LengthPolicy,
     charset: &str,
 ) -> (String, Vec<ConvertWarning>) {
+    convert_type_only_with_source_charset(source, target, data_type, length, precision, scale, policy, charset, charset)
+}
+
+pub fn convert_type_only_with_source_charset(
+    source: Dialect,
+    target: Dialect,
+    data_type: &str,
+    length: Option<i64>,
+    precision: Option<i32>,
+    scale: Option<i32>,
+    policy: super::dialect::LengthPolicy,
+    target_charset: &str,
+    source_charset: &str,
+) -> (String, Vec<ConvertWarning>) {
     let table = TableIR {
         name: "t".into(),
         schema: None,
@@ -238,7 +261,8 @@ pub fn convert_type_only(
         source_dialect: source,
         target_dialect: target,
         length_policy: policy,
-        target_charset: charset.into(),
+        target_charset: target_charset.into(),
+        source_charset: source_charset.into(),
         include_comments: false,
         quote_identifiers: true,
         target_schema: None,
@@ -253,7 +277,7 @@ mod tests {
     use crate::ddl::dialect::LengthPolicy;
 
     #[test]
-    fn mysql_varchar_to_oracle_char_policy() {
+    fn mysql_varchar_to_oracle_scales_encoding_coeff() {
         let (ty, warnings) = convert_type_only(
             Dialect::Mysql,
             Dialect::Oracle,
@@ -264,12 +288,28 @@ mod tests {
             LengthPolicy::Char,
             "utf8",
         );
-        assert_eq!(ty, "VARCHAR2(100 CHAR)");
-        assert!(warnings.is_empty());
+        assert_eq!(ty, "VARCHAR2(300 CHAR)");
+        assert!(warnings.iter().any(|w| w.code == "length_scaled"));
     }
 
     #[test]
-    fn mysql_varchar_to_oracle_byte_coefficient_promotes() {
+    fn mysql_varchar_to_oracle_gbk_encoding_coeff() {
+        let (ty, warnings) = convert_type_only(
+            Dialect::Mysql,
+            Dialect::Oracle,
+            "varchar",
+            Some(100),
+            None,
+            None,
+            LengthPolicy::Char,
+            "gbk",
+        );
+        assert_eq!(ty, "VARCHAR2(200 CHAR)");
+        assert!(warnings.iter().any(|w| w.code == "length_scaled"));
+    }
+
+    #[test]
+    fn mysql_varchar_to_oracle_promotes_when_scaled_over_limit() {
         let (ty, warnings) = convert_type_only(
             Dialect::Mysql,
             Dialect::Oracle,
@@ -277,11 +317,91 @@ mod tests {
             Some(2000),
             None,
             None,
-            LengthPolicy::ByteCoefficient,
+            LengthPolicy::Char,
             "utf8",
         );
         assert_eq!(ty, "CLOB");
         assert!(warnings.iter().any(|w| w.code == "length_promoted"));
+    }
+
+    #[test]
+    fn mysql_varchar_to_postgres_does_not_scale() {
+        let (ty, warnings) = convert_type_only(
+            Dialect::Mysql,
+            Dialect::Postgresql,
+            "varchar",
+            Some(100),
+            None,
+            None,
+            LengthPolicy::Char,
+            "utf8",
+        );
+        assert_eq!(ty, "CHARACTER VARYING(100)");
+        assert!(!warnings.iter().any(|w| w.code == "length_scaled"));
+    }
+
+    #[test]
+    fn oracle_pair_coeff_gbk_to_utf8() {
+        let (ty, warnings) = convert_type_only_with_source_charset(
+            Dialect::Oracle,
+            Dialect::Oracle,
+            "varchar2",
+            Some(100),
+            None,
+            None,
+            LengthPolicy::Char,
+            "utf8",
+            "gbk",
+        );
+        assert_eq!(ty, "VARCHAR2(150 CHAR)");
+        assert!(warnings.iter().any(|w| w.code == "length_scaled"));
+    }
+
+    #[test]
+    fn dameng_bigint_to_postgres() {
+        let (ty, warnings) = convert_type_only(
+            Dialect::Dm,
+            Dialect::Postgresql,
+            "bigint",
+            None,
+            None,
+            None,
+            LengthPolicy::Char,
+            "utf8",
+        );
+        assert_eq!(ty, "BIGINT");
+        assert!(!warnings.iter().any(|w| w.code == "unmapped_type"));
+    }
+
+    #[test]
+    fn dameng_numeric_to_postgres() {
+        let (ty, _) = convert_type_only(
+            Dialect::Oracle,
+            Dialect::Postgresql,
+            "numeric",
+            None,
+            Some(18),
+            Some(2),
+            LengthPolicy::Char,
+            "utf8",
+        );
+        assert_eq!(ty, "NUMERIC(18,2)");
+    }
+
+    #[test]
+    fn mysql_numeric_to_postgres() {
+        let (ty, warnings) = convert_type_only(
+            Dialect::Mysql,
+            Dialect::Postgresql,
+            "numeric",
+            None,
+            Some(10),
+            Some(2),
+            LengthPolicy::Char,
+            "utf8",
+        );
+        assert_eq!(ty, "NUMERIC(10,2)");
+        assert!(!warnings.iter().any(|w| w.code == "unmapped_type"));
     }
 
     #[test]
@@ -333,6 +453,137 @@ mod tests {
     }
 
     #[test]
+    fn length_defaulted_warning_when_missing() {
+        let (ty, warnings) = convert_type_only(
+            Dialect::Mysql,
+            Dialect::Postgresql,
+            "varchar",
+            None,
+            None,
+            None,
+            LengthPolicy::Char,
+            "utf8",
+        );
+        assert_eq!(ty, "CHARACTER VARYING(255)");
+        assert!(warnings.iter().any(|w| w.code == "length_defaulted"));
+    }
+
+    #[test]
+    fn nullish_comments_are_omitted() {
+        let table = TableIR {
+            name: "t".into(),
+            schema: Some("s".into()),
+            comment: Some("NULL".into()),
+            columns: vec![
+                ColumnIR {
+                    name: "id".into(),
+                    data_type: "bigint".into(),
+                    character_maximum_length: None,
+                    numeric_precision: None,
+                    numeric_scale: None,
+                    nullable: false,
+                    default_value: None,
+                    comment: Some("null".into()),
+                    primary_key: true,
+                },
+                ColumnIR {
+                    name: "note".into(),
+                    data_type: "varchar".into(),
+                    character_maximum_length: Some(20),
+                    numeric_precision: None,
+                    numeric_scale: None,
+                    nullable: true,
+                    default_value: None,
+                    comment: Some("  ".into()),
+                    primary_key: false,
+                },
+            ],
+        };
+        let options = ConvertOptions {
+            source_dialect: Dialect::Oracle,
+            target_dialect: Dialect::Postgresql,
+            length_policy: LengthPolicy::Char,
+            target_charset: "utf8".into(),
+            source_charset: "utf8".into(),
+            include_comments: true,
+            quote_identifiers: true,
+            target_schema: Some("gdzq_dc".into()),
+        };
+        let result = convert_tables(&[table], &options);
+        assert!(!result.sql.to_ascii_uppercase().contains("COMMENT ON"));
+        assert!(!result.source_sql.to_ascii_uppercase().contains("COMMENT ON"));
+        assert!(!result.sql.contains("IS 'NULL'"));
+    }
+
+    #[test]
+    fn real_comments_are_emitted() {
+        let table = TableIR {
+            name: "t".into(),
+            schema: Some("s".into()),
+            comment: Some("表备注".into()),
+            columns: vec![ColumnIR {
+                name: "id".into(),
+                data_type: "bigint".into(),
+                character_maximum_length: None,
+                numeric_precision: None,
+                numeric_scale: None,
+                nullable: false,
+                default_value: None,
+                comment: Some("主键".into()),
+                primary_key: true,
+            }],
+        };
+        let options = ConvertOptions {
+            source_dialect: Dialect::Oracle,
+            target_dialect: Dialect::Postgresql,
+            length_policy: LengthPolicy::Char,
+            target_charset: "utf8".into(),
+            source_charset: "utf8".into(),
+            include_comments: true,
+            quote_identifiers: true,
+            target_schema: None,
+        };
+        let result = convert_tables(&[table], &options);
+        assert!(result.sql.contains("COMMENT ON TABLE"));
+        assert!(result.sql.contains("COMMENT ON COLUMN"));
+        assert!(result.sql.contains("表备注"));
+        assert!(result.sql.contains("主键"));
+    }
+
+    #[test]
+    fn portable_clock_defaults_are_rewritten() {
+        let table = TableIR {
+            name: "t".into(),
+            schema: None,
+            comment: None,
+            columns: vec![ColumnIR {
+                name: "created_at".into(),
+                data_type: "timestamp".into(),
+                character_maximum_length: None,
+                numeric_precision: None,
+                numeric_scale: None,
+                nullable: true,
+                default_value: Some("SYSDATE".into()),
+                comment: None,
+                primary_key: false,
+            }],
+        };
+        let options = ConvertOptions {
+            source_dialect: Dialect::Oracle,
+            target_dialect: Dialect::Postgresql,
+            length_policy: LengthPolicy::Char,
+            target_charset: "utf8".into(),
+            source_charset: "utf8".into(),
+            include_comments: false,
+            quote_identifiers: true,
+            target_schema: None,
+        };
+        let (spec, warnings) = convert_table(&table, &options);
+        assert_eq!(spec.columns[0].default_value.as_deref(), Some("CURRENT_TIMESTAMP"));
+        assert!(!warnings.iter().any(|w| w.code == "default_dropped"));
+    }
+
+    #[test]
     fn emit_includes_pk_and_comment() {
         let table = TableIR {
             name: "airag_app".into(),
@@ -368,6 +619,7 @@ mod tests {
             target_dialect: Dialect::Oracle,
             length_policy: LengthPolicy::Char,
             target_charset: "utf8".into(),
+            source_charset: "utf8".into(),
             include_comments: true,
             quote_identifiers: true,
             target_schema: Some("ARISK".into()),
@@ -377,11 +629,10 @@ mod tests {
         assert!(sql.contains("CREATE TABLE"));
         assert!(sql.contains("PRIMARY KEY"));
         assert!(sql.contains("COMMENT ON"));
-        assert!(sql.contains("VARCHAR2(36 CHAR)"));
+        assert!(sql.contains("VARCHAR2(108 CHAR)"));
         let source = result.source_sql.to_ascii_uppercase();
         assert!(source.contains("CREATE TABLE"));
         assert!(source.contains("VARCHAR(36)") || source.contains("`ID`"));
         assert!(!source.contains("VARCHAR2"));
     }
-
 }

@@ -124,7 +124,7 @@ impl PluginHandler for LineagePlugin {
                     "mappingKey": d.mapping_key(),
                 })).collect::<Vec<_>>(),
                 "pairs": ddl::known_pair_keys(),
-                "lengthPolicies": ["char", "byte-coefficient"],
+                "lengthPolicies": ["char"],
             })),
             "ddl/inspect" => self.ddl_inspect(params),
             "ddl/convert" => self.ddl_convert(params),
@@ -208,6 +208,7 @@ impl LineagePlugin {
             .map_err(|error| PluginError::new(-32602, error))?;
         let target_dialect = Dialect::parse(require_str(&params, "targetDialect")?)
             .map_err(|error| PluginError::new(-32602, error))?;
+        // lengthPolicy is accepted for compatibility but always resolves to CHAR main path.
         let length_policy = params
             .get("lengthPolicy")
             .and_then(Value::as_str)
@@ -215,6 +216,9 @@ impl LineagePlugin {
             .unwrap_or_default();
         let target_charset = optional_str(&params, "targetCharset")
             .unwrap_or("utf8")
+            .to_string();
+        let source_charset = optional_str(&params, "sourceCharset")
+            .unwrap_or(target_charset.as_str())
             .to_string();
         let include_comments = params.get("includeComments").and_then(Value::as_bool).unwrap_or(true);
         let quote_identifiers = params.get("quoteIdentifiers").and_then(Value::as_bool).unwrap_or(true);
@@ -258,6 +262,7 @@ impl LineagePlugin {
             target_dialect,
             length_policy,
             target_charset,
+            source_charset,
             include_comments,
             quote_identifiers,
             target_schema,
@@ -307,16 +312,11 @@ impl LineagePlugin {
             } else {
                 normalize_charset(&raw)
             };
-            let length_policy = if charset == "gbk" {
-                "byte-coefficient"
-            } else {
-                "char"
-            };
             Ok(json!({
                 "charset": charset,
                 "raw": if raw.is_empty() { Value::Null } else { json!(raw) },
                 "source": source,
-                "lengthPolicy": length_policy,
+                "lengthPolicy": "char",
             }))
         })
     }

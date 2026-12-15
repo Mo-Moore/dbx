@@ -1,5 +1,7 @@
 use crate::ddl::ir::{ConvertOptions, TargetTableSpec};
 
+use crate::ddl::rules::meaningful_comment;
+
 use super::{column_line, escape_literal, primary_key_clause, qualify_table, quote_ident};
 
 pub fn emit(table: &TargetTableSpec, options: &ConvertOptions) -> Vec<String> {
@@ -19,18 +21,18 @@ pub fn emit(table: &TargetTableSpec, options: &ConvertOptions) -> Vec<String> {
     let mut statements = vec![format!("CREATE TABLE {qualified} (\n{}\n);", lines.join(",\n"))];
 
     if options.include_comments {
-        if let Some(comment) = table.comment.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
+        if let Some(comment) = meaningful_comment(table.comment.as_deref()) {
             statements.push(format!(
                 "COMMENT ON TABLE {qualified} IS '{}';",
-                escape_literal(comment)
+                escape_literal(&comment)
             ));
         }
         for column in &table.columns {
-            if let Some(comment) = column.comment.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
+            if let Some(comment) = meaningful_comment(column.comment.as_deref()) {
                 let col = quote_ident(&column.name, dialect, quote);
                 statements.push(format!(
                     "COMMENT ON COLUMN {qualified}.{col} IS '{}';",
-                    escape_literal(comment)
+                    escape_literal(&comment)
                 ));
             }
         }
