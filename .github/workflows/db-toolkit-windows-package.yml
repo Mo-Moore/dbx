@@ -22,8 +22,12 @@ jobs:
         include:
           - os: windows-latest
             artifact: db-toolkit-windows-x64
+            target: windows-x64
+            cargo_target: ""
           - os: ubuntu-latest
             artifact: db-toolkit-linux-x64
+            target: linux-x64
+            cargo_target: x86_64-unknown-linux-musl
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -35,17 +39,78 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Install esbuild
+        shell: bash
+        run: npm install -g esbuild
+
+      - name: Install musl toolchain (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools
+          rustup target add x86_64-unknown-linux-musl
+
       - name: Show toolchains
         shell: bash
         run: |
           node -v
+          esbuild --version
           rustc -V
           cargo -V
 
       - name: Build unsigned package
         working-directory: plugins/examples/db-toolkit
         shell: bash
+        env:
+          DBX_PLUGIN_CARGO_TARGET: ${{ matrix.cargo_target }}
+          CC_x86_64_unknown_linux_musl: musl-gcc
         run: node package.mjs
+
+      - name: Verify Linux static binary and UI bundle
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          PKG="plugins/examples/db-toolkit/dist/dbx.example.db-toolkit-1.0.10-${{ matrix.target }}.dbxp"
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          unzip -q "$PKG" "bin/${{ matrix.target }}/dbx-example-db-toolkit" -d "$TMP"
+          BIN="$TMP/bin/${{ matrix.target }}/dbx-example-db-toolkit"
+          FILE_OUT="$(file "$BIN")"
+          echo "$FILE_OUT"
+          echo "$FILE_OUT" | grep -q "statically linked"
+          if strings "$BIN" | grep -qE '^GLIBC_'; then
+            echo "ERROR: Linux binary still references GLIBC symbols"
+            exit 1
+          fi
+          if unzip -p "$PKG" ui/js/main.js | grep -E '(^|[[:space:]])import[[:space:]]|import\('; then
+            echo "ERROR: UI bundle still contains external imports"
+            exit 1
+          fi
+          echo "OK: static musl binary and zero-import UI bundle verified"
+
+      - name: Sign package (when repository signing secrets are configured)
+        shell: bash
+        env:
+          DBX_PLUGIN_SIGNING_KEY: ${{ secrets.DBX_PLUGIN_SIGNING_KEY }}
+          DBX_PLUGIN_SIGNING_KEY_ID: ${{ secrets.DBX_PLUGIN_SIGNING_KEY_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DBX_PLUGIN_SIGNING_KEY:-}" ] || [ -z "${DBX_PLUGIN_SIGNING_KEY_ID:-}" ]; then
+            echo "Skipping signing: DBX_PLUGIN_SIGNING_KEY or DBX_PLUGIN_SIGNING_KEY_ID secret is not set"
+            exit 0
+          fi
+          UNSIGNED="plugins/examples/db-toolkit/dist/dbx.example.db-toolkit-1.0.10-${{ matrix.target }}.dbxp"
+          SIGNED="plugins/examples/db-toolkit/dist/dbx.example.db-toolkit-1.0.10-${{ matrix.target }}-signed.dbxp"
+          cargo run --locked --release \
+            --manifest-path plugins/sdk/packager/Cargo.toml \
+            -- sign \
+            "$UNSIGNED" \
+            "$SIGNED" \
+            --key-id "$DBX_PLUGIN_SIGNING_KEY_ID" \
+            --artifact-metadata "${SIGNED%.dbxp}.artifact.json" \
+            --target "${{ matrix.target }}"
 
       - name: Upload .dbxp
         uses: actions/upload-artifact@v4
