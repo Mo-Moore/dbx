@@ -79,7 +79,11 @@ jobs:
           BIN="$TMP/bin/${{ matrix.target }}/dbx-example-db-toolkit"
           FILE_OUT="$(file "$BIN")"
           echo "$FILE_OUT"
-          echo "$FILE_OUT" | grep -q "statically linked"
+          echo "$FILE_OUT" | grep -qE "statically linked|static-pie linked"
+          if readelf -l "$BIN" | grep -q "INTERP"; then
+            echo "ERROR: Linux binary still has a dynamic linker (PT_INTERP)"
+            exit 1
+          fi
           if strings "$BIN" | grep -qE '^GLIBC_'; then
             echo "ERROR: Linux binary still references GLIBC symbols"
             exit 1
